@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ferretería del Centro — Chat IA</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:          #1a1a1a;
+  --sidebar-bg:  #111111;
+  --card:        #252525;
+  --card-hover:  #2e2e2e;
+  --border:      #333;
+  --accent:      #E67E22;
+  --accent-dim:  rgba(230,126,34,0.15);
+  --accent-dark: #c96d1a;
+  --text:        #ececec;
+  --text-muted:  #888;
+  --user-bg:     #2a2a2a;
+  --green:       #27AE60;
+  --red:         #E74C3C;
+  --sidebar-w:   270px;
+  --radius:      12px;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.6; }
+
+/* ── Layout ── */
+#app { display: flex; height: 100vh; }
+
+/* ── Sidebar ── */
+#sidebar {
+  width: var(--sidebar-w);
+  background: var(--sidebar-bg);
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+}
+#sidebar-top { padding: 16px 12px 8px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 8px 12px 16px; }
+.brand-icon { font-size: 26px; }
+.brand-text { font-weight: 700; font-size: 15px; color: var(--accent); line-height: 1.2; }
+.brand-sub  { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+
+#new-chat-btn {
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.2s;
+}
+#new-chat-btn:hover { background: var(--accent-dark); }
+#new-chat-btn svg { flex-shrink: 0; }
+
+.section-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; padding: 16px 12px 8px; }
+
+#quick-actions { flex: 1; overflow-y: auto; padding: 0 8px; }
+#quick-actions::-webkit-scrollbar { width: 4px; }
+#quick-actions::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.qa-btn {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  text-align: left;
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: background 0.15s;
+  margin-bottom: 2px;
+}
+.qa-btn:hover { background: var(--card-hover); }
+.qa-icon { font-size: 16px; flex-shrink: 0; }
+.qa-text { line-height: 1.3; }
+.qa-text b { display: block; font-weight: 600; font-size: 13px; }
+.qa-text span { font-size: 12px; color: var(--text-muted); }
+
+#sidebar-footer { padding: 12px; border-top: 1px solid var(--border); }
+#sidebar-footer label { font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+#model-select {
+  width: 100%;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+#model-select:hover { border-color: var(--accent); }
+
+#odoo-status { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
+.status-dot.ok  { background: var(--green); }
+.status-dot.err { background: var(--red); }
+
+/* ── Main ── */
+#main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Welcome screen ── */
+#welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  text-align: center;
+}
+.welcome-icon { font-size: 52px; margin-bottom: 16px; }
+.welcome-title { font-size: 28px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+.welcome-title span { color: var(--accent); }
+.welcome-sub { color: var(--text-muted); font-size: 15px; margin-bottom: 36px; }
+.suggestions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  max-width: 580px;
+  width: 100%;
+}
+.sug-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.2s, background 0.2s;
+}
+.sug-card:hover { border-color: var(--accent); background: var(--card-hover); }
+.sug-card .sug-icon { font-size: 20px; margin-bottom: 8px; }
+.sug-card .sug-title { font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
+.sug-card .sug-desc  { font-size: 12px; color: var(--text-muted); }
+
+/* ── Messages ── */
+#messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 0;
+  display: none;
+}
+#messages::-webkit-scrollbar { width: 6px; }
+#messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }
+
+.msg-row {
+  padding: 12px 32px;
+  display: flex;
+  gap: 14px;
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+  animation: fadeIn 0.2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.msg-row.user { flex-direction: row-reverse; }
+
+.msg-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.msg-row.user .msg-avatar { background: var(--accent); }
+.msg-row.ai   .msg-avatar { background: var(--card); border: 1px solid var(--border); }
+
+.msg-body { flex: 1; min-width: 0; }
+.msg-row.user .msg-body { display: flex; justify-content: flex-end; }
+
+.msg-bubble {
+  background: var(--user-bg);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 14.5px;
+  max-width: 75%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg-row.ai .msg-bubble {
+  background: transparent;
+  padding: 2px 0;
+  max-width: 100%;
+  font-size: 14.5px;
+}
+
+/* Markdown inside AI bubble */
+.msg-row.ai .msg-bubble h1,
+.msg-row.ai .msg-bubble h2,
+.msg-row.ai .msg-bubble h3 { color: var(--text); margin: 16px 0 8px; font-weight: 700; }
+.msg-row.ai .msg-bubble h2 { font-size: 17px; }
+.msg-row.ai .msg-bubble h3 { font-size: 15px; }
+.msg-row.ai .msg-bubble p  { margin-bottom: 10px; }
+.msg-row.ai .msg-bubble ul,
+.msg-row.ai .msg-bubble ol { padding-left: 20px; margin-bottom: 10px; }
+.msg-row.ai .msg-bubble li { margin-bottom: 4px; }
+.msg-row.ai .msg-bubble table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13.5px; }
+.msg-row.ai .msg-bubble th { background: var(--card); padding: 8px 12px; text-align: left; border: 1px solid var(--border); font-weight: 600; color: var(--accent); }
+.msg-row.ai .msg-bubble td { padding: 7px 12px; border: 1px solid var(--border); }
+.msg-row.ai .msg-bubble tr:hover td { background: var(--card); }
+.msg-row.ai .msg-bubble code { background: var(--card); padding: 2px 6px; border-radius: 4px; font-size: 13px; font-family: 'Consolas', monospace; color: #e8a87c; }
+.msg-row.ai .msg-bubble pre  { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin: 10px 0; overflow-x: auto; }
+.msg-row.ai .msg-bubble pre code { background: none; padding: 0; color: var(--text); }
+.msg-row.ai .msg-bubble strong { color: var(--text); font-weight: 700; }
+.msg-row.ai .msg-bubble blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--text-muted); margin: 10px 0; }
+.msg-row.ai .msg-bubble a { color: var(--accent); }
+
+/* Tool chips */
+.tools-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.tool-chip {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid rgba(230,126,34,0.3);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Message actions */
+.msg-actions { display: flex; gap: 6px; margin-top: 10px; }
+.msg-action-btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.msg-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Charts ── */
+.charts-area { margin-top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.chart-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px 20px;
+}
+.chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.chart-title-text { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.chart-download-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  padding: 3px 9px;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.chart-download-btn:hover { border-color: var(--accent); color: var(--accent); }
+.chart-wrap { position: relative; max-height: 320px; }
+
+/* ── Loading ── */
+.loading-dots { display: flex; gap: 6px; align-items: center; padding: 8px 0; }
+.loading-dots span {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-muted);
+  animation: pulse 1.2s infinite ease-in-out;
+}
+.loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+.loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pulse { 0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+
+/* ── Input area ── */
+#input-area {
+  padding: 12px 24px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+#input-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  transition: border-color 0.2s;
+  max-width: 860px;
+  margin: 0 auto;
+}
+#input-box:focus-within { border-color: var(--accent); }
+#user-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14.5px;
+  resize: none;
+  max-height: 160px;
+  line-height: 1.6;
+  padding: 2px 0;
+}
+#user-input::placeholder { color: var(--text-muted); }
+#send-btn {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.2s, opacity 0.2s;
+}
+#send-btn:hover:not(:disabled) { background: var(--accent-dark); }
+#send-btn:disabled { background: var(--card-hover); cursor: not-allowed; opacity: 0.5; }
+.input-hint { text-align: center; color: var(--text-muted); font-size: 11.5px; margin-top: 8px; max-width: 860px; margin-left: auto; margin-right: auto; }
+
+/* ── Responsive ── */
+@media (max-width: 680px) {
+  #sidebar { display: none; }
+  .suggestions-grid { grid-template-columns: 1fr; }
+  .msg-row { padding: 10px 16px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Sidebar ── -->
+  <nav id="sidebar">
+    <div id="sidebar-top">
+      <div class="brand">
+        <span class="brand-icon">🔧</span>
+        <div class="brand-text">
+          Ferretería del Centro
+          <div class="brand-sub">Panel IA · Solo lectura</div>
+        </div>
+      </div>
+      <button id="new-chat-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nueva conversación
+      </button>
+    </div>
+
+    <div class="section-label">Acciones rápidas</div>
+    <div id="quick-actions">
+      <button class="qa-btn" data-q="Dame un resumen completo del negocio de los últimos 30 días">
+        <span class="qa-icon">📊</span>
+        <span class="qa-text"><b>Resumen del negocio</b><span>Ventas, cobros y finanzas</span></span>
+      </button>
+      <button class="qa-btn" data-q="¿Qué productos tengo con poco stock? Mostrame los que tienen menos de 5 unidades">
+        <span class="qa-icon">📦</span>
+        <span class="qa-text"><b>Stock bajo</b><span>Productos a reponer</span></span>
+      </button>
+      <button class="qa-btn" data-q="Mostrame los 5 clientes que más compraron en los últimos 30 días">
+        <span class="qa-icon">👥</span>
+        <span class="qa-text"><b>Top clientes</b><span>Mayor volumen de compra</span></span>
+      </button>
+      <button class="qa-btn" data-q="¿Cuáles son mis productos más vendidos en los últimos 30 días?">
+        <span class="qa-icon">🏆</span>
+        <span class="qa-text"><b>Productos más vendidos</b><span>Ranking por cantidad</span></span>
+      </button>
+      <button class="qa-btn" data-q="Mostrame las facturas de venta que están pendientes de pago">
+        <span class="qa-icon">🧾</span>
+        <span class="qa-text"><b>Facturas impagas</b><span>Cuentas por cobrar</span></span>
+      </button>
+      <button class="qa-btn" data-q="¿Tengo órdenes de compra pendientes de recibir?">
+        <span class="qa-icon">🚚</span>
+        <span class="qa-text"><b>Compras pendientes</b><span>Órdenes sin recibir</span></span>
+      </button>
+      <button class="qa-btn" data-q="Dame sugerencias para mejorar las ventas basándote en los datos actuales del negocio">
+        <span class="qa-icon">💡</span>
+        <span class="qa-text"><b>Sugerencias de mejora</b><span>Análisis + recomendaciones</span></span>
+      </button>
+      <button class="qa-btn" data-q="¿Cuánto vendí y facturé esta semana?">
+        <span class="qa-icon">📅</span>
+        <span class="qa-text"><b>Esta semana</b><span>Ventas de los últimos 7 días</span></span>
+      </button>
+    </div>
+
+    <div id="sidebar-footer">
+      <label>Modelo OpenAI</label>
+      <select id="model-select">
+        <option value="gpt-4o-mini">GPT-4o mini — rápido y económico</option>
+        <option value="gpt-4o">GPT-4o — más potente</option>
+      </select>
+      <div id="odoo-status">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">Conectando a Odoo…</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ── Main ── -->
+  <main id="main">
+
+    <!-- Welcome -->
+    <div id="welcome">
+      <div class="welcome-icon">🔧</div>
+      <h1 class="welcome-title">Ferretería del <span>Centro IA</span></h1>
+      <p class="welcome-sub">Consultá tu negocio en tiempo real con datos de Odoo</p>
+      <div class="suggestions-grid">
+        <div class="sug-card" data-q="Dame un resumen completo del negocio de los últimos 30 días">
+          <div class="sug-icon">📊</div>
+          <div class="sug-title">Resumen del negocio</div>
+          <div class="sug-desc">Ventas, facturación y cobros del mes</div>
+        </div>
+        <div class="sug-card" data-q="¿Qué productos tengo con poco stock? Menos de 5 unidades">
+          <div class="sug-icon">📦</div>
+          <div class="sug-title">Stock bajo</div>
+          <div class="sug-desc">Productos que necesitás reponer pronto</div>
+        </div>
+        <div class="sug-card" data-q="Mostrame los 5 clientes que más compraron este mes">
+          <div class="sug-icon">👥</div>
+          <div class="sug-title">Mejores clientes</div>
+          <div class="sug-desc">Ranking de clientes por volumen de compra</div>
+        </div>
+        <div class="sug-card" data-q="Dame sugerencias para mejorar las ventas basándote en los datos actuales">
+          <div class="sug-icon">💡</div>
+          <div class="sug-title">Sugerencias de mejora</div>
+          <div class="sug-desc">Análisis y recomendaciones basadas en tus datos</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div id="messages"></div>
+
+    <!-- Input -->
+    <div id="input-area">
+      <div id="input-box">
+        <textarea id="user-input" placeholder="Preguntá sobre tu negocio… (Enter para enviar, Shift+Enter para nueva línea)" rows="1"></textarea>
+        <button id="send-btn" disabled title="Enviar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+        </button>
+      </div>
+      <p class="input-hint">Acceso de solo lectura · Los datos se obtienen en tiempo real desde Odoo</p>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+marked.setOptions({ breaks: true, gfm: true });
+
+const state = {
+  history: [],
+  model: 'gpt-4o-mini',
+  loading: false,
+  chartCount: 0,
+};
+
+// ── Odoo status ───────────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    const dot  = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    if (d.connected || d.status === 'ok') {
+      dot.className = 'status-dot ok';
+      text.textContent = `Odoo conectado (${d.partners ?? '?'} contactos)`;
+    } else {
+      dot.className = 'status-dot err';
+      text.textContent = 'Error de conexión Odoo';
+    }
+  } catch {
+    document.getElementById('status-dot').className = 'status-dot err';
+    document.getElementById('status-text').textContent = 'Sin conexión';
+  }
+}
+
+// ── Send message ──────────────────────────────────────────────────────────────
+async function sendMessage(text) {
+  text = text.trim();
+  if (!text || state.loading) return;
+
+  // Show messages, hide welcome
+  document.getElementById('welcome').style.display = 'none';
+  const msgsEl = document.getElementById('messages');
+  msgsEl.style.display = 'block';
+
+  addUserMessage(text);
+  state.history.push({ role: 'user', content: text });
+
+  const inp = document.getElementById('user-input');
+  inp.value = '';
+  inp.style.height = 'auto';
+  document.getElementById('send-btn').disabled = true;
+
+  state.loading = true;
+  const loadingRow = showLoading();
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: state.history, model: state.model }),
+    });
+
+    loadingRow.remove();
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: 'Error desconocido' }));
+      addAiMessage(`⚠️ **Error:** ${err.detail || resp.statusText}`, [], []);
+    } else {
+      const data = await resp.json();
+      addAiMessage(data.reply || '', data.charts || [], data.tools_used || []);
+      state.history.push({ role: 'assistant', content: data.reply || '' });
+      // Keep history manageable
+      if (state.history.length > 40) state.history = state.history.slice(-40);
+    }
+  } catch (err) {
+    loadingRow.remove();
+    addAiMessage(`⚠️ **Error de red:** ${err.message}`, [], []);
+  }
+
+  state.loading = false;
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+  document.getElementById('user-input').focus();
+}
+
+// ── User message ──────────────────────────────────────────────────────────────
+function addUserMessage(text) {
+  const msgsEl = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `
+    <div class="msg-avatar">👤</div>
+    <div class="msg-body">
+      <div class="msg-bubble">${escHtml(text)}</div>
+    </div>`;
+  msgsEl.appendChild(row);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+// ── AI message ────────────────────────────────────────────────────────────────
+function addAiMessage(markdown, charts, toolsUsed) {
+  const msgsEl = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row ai';
+
+  // Avatar
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  avatar.textContent = '🔧';
+
+  // Body
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+
+  // Bubble (markdown)
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  bubble.innerHTML = marked.parse(markdown);
+
+  // Tool chips
+  if (toolsUsed.length > 0) {
+    const bar = document.createElement('div');
+    bar.className = 'tools-bar';
+    bar.innerHTML = toolsUsed.map(t =>
+      `<span class="tool-chip">📡 ${t}</span>`
+    ).join('');
+    bubble.appendChild(bar);
+  }
+
+  // Actions (copy)
+  const actions = document.createElement('div');
+  actions.className = 'msg-actions';
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'msg-action-btn';
+  copyBtn.textContent = '📋 Copiar';
+  copyBtn.onclick = () => {
+    navigator.clipboard.writeText(markdown).then(() => {
+      copyBtn.textContent = '✓ Copiado';
+      setTimeout(() => { copyBtn.textContent = '📋 Copiar'; }, 1500);
+    });
+  };
+  actions.appendChild(copyBtn);
+  bubble.appendChild(actions);
+
+  body.appendChild(bubble);
+
+  // Charts
+  if (charts.length > 0) {
+    const chartsArea = document.createElement('div');
+    chartsArea.className = 'charts-area';
+    charts.forEach(cfg => chartsArea.appendChild(buildChartCard(cfg)));
+    body.appendChild(chartsArea);
+  }
+
+  row.appendChild(avatar);
+  row.appendChild(body);
+  msgsEl.appendChild(row);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+// ── Chart card ────────────────────────────────────────────────────────────────
+function buildChartCard(cfg) {
+  const id = 'chart-' + (++state.chartCount);
+  const card = document.createElement('div');
+  card.className = 'chart-card';
+
+  const header = document.createElement('div');
+  header.className = 'chart-header';
+
+  const title = document.createElement('div');
+  title.className = 'chart-title-text';
+  title.textContent = cfg.title || '';
+
+  const dlBtn = document.createElement('button');
+  dlBtn.className = 'chart-download-btn';
+  dlBtn.textContent = '⬇ PNG';
+  dlBtn.onclick = () => {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = (cfg.title || 'grafico') + '.png';
+    a.click();
+  };
+
+  header.appendChild(title);
+  header.appendChild(dlBtn);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap';
+  const canvas = document.createElement('canvas');
+  canvas.id = id;
+  wrap.appendChild(canvas);
+
+  card.appendChild(header);
+  card.appendChild(wrap);
+
+  // Render after DOM insertion
+  setTimeout(() => renderChart(id, cfg), 50);
+  return card;
+}
+
+// ── Chart.js render ───────────────────────────────────────────────────────────
+function renderChart(canvasId, cfg) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+
+  const isCircular = cfg.type === 'doughnut' || cfg.type === 'pie';
+  const darkGrid = { color: 'rgba(255,255,255,0.06)' };
+  const darkTicks = { color: '#777' };
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 600 },
+    plugins: {
+      legend: {
+        display: isCircular,
+        labels: { color: '#bbb', padding: 16, font: { size: 12 } },
+      },
+      tooltip: {
+        callbacks: {
+          label(ctx) {
+            const val = ctx.parsed.y ?? ctx.parsed ?? ctx.raw;
+            if (typeof val === 'number' && val > 1000) {
+              return ' $' + val.toLocaleString('es-AR', { minimumFractionDigits: 0 });
+            }
+            return ' ' + (typeof val === 'number' ? val.toLocaleString('es-AR') : val);
+          }
+        }
+      }
+    },
+  };
+
+  if (!isCircular) {
+    options.scales = {
+      x: { ticks: darkTicks, grid: darkGrid },
+      y: {
+        ticks: {
+          ...darkTicks,
+          callback(v) {
+            return v >= 1000 ? '$' + (v / 1000).toFixed(0) + 'k' : v;
+          }
+        },
+        grid: darkGrid,
+      },
+    };
+    if (cfg.indexAxis) options.indexAxis = cfg.indexAxis;
+  }
+
+  new Chart(canvas, {
+    type: cfg.type,
+    data: { labels: cfg.labels, datasets: cfg.datasets },
+    options,
+  });
+}
+
+// ── Loading indicator ─────────────────────────────────────────────────────────
+function showLoading() {
+  const msgsEl = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row ai';
+  row.innerHTML = `
+    <div class="msg-avatar">🔧</div>
+    <div class="msg-body">
+      <div class="msg-bubble">
+        <div class="loading-dots"><span></span><span></span><span></span></div>
+      </div>
+    </div>`;
+  msgsEl.appendChild(row);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+  return row;
+}
+
+// ── New conversation ──────────────────────────────────────────────────────────
+function newConversation() {
+  state.history = [];
+  const msgsEl = document.getElementById('messages');
+  msgsEl.innerHTML = '';
+  msgsEl.style.display = 'none';
+  document.getElementById('welcome').style.display = '';
+  document.getElementById('user-input').focus();
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Event listeners ───────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const input   = document.getElementById('user-input');
+  const sendBtn = document.getElementById('send-btn');
+
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    sendBtn.disabled = input.value.trim() === '' || state.loading;
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage(input.value);
+    }
+  });
+
+  sendBtn.addEventListener('click', () => sendMessage(input.value));
+
+  document.getElementById('new-chat-btn').addEventListener('click', newConversation);
+
+  document.getElementById('model-select').addEventListener('change', e => {
+    state.model = e.target.value;
+  });
+
+  // Sidebar quick actions
+  document.querySelectorAll('.qa-btn[data-q]').forEach(btn => {
+    btn.addEventListener('click', () => sendMessage(btn.dataset.q));
+  });
+
+  // Welcome suggestion cards
+  document.querySelectorAll('.sug-card[data-q]').forEach(card => {
+    card.addEventListener('click', () => sendMessage(card.dataset.q));
+  });
+
+  // Check Odoo connection
+  checkStatus();
+
+  // Focus input
+  input.focus();
+});
+</script>
+</body>
+</html>
